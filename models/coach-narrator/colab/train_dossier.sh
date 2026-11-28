@@ -97,18 +97,38 @@ with src.open() as fi, dst.open('w') as fo:
 }
 
 run_v2() {
-  echo "================ STAGE V2 (Hillclimb 1: Best-of-4 Rejection Sampling + Prompt v2 + Rank 32) ================"
+  echo "================ STAGE V2 (Hillclimb 1: Upgraded Prompt v2 + Best-of-4 Rejection Sampling + Rank 32) ================"
+  # 0. Re-render prompts-train-v2.jsonl and prompts-heldout-v2.jsonl using the latest SYSTEM_PROMPTS[2]
+  python -c "
+import json
+from pathlib import Path
+from dossier.dossier import dossier_to_messages
+for split in ('train', 'heldout'):
+    src = Path('$DATA') / f'dossiers-{split}.jsonl'
+    dst = Path('$DATA') / f'prompts-{split}-v2.jsonl'
+    with src.open() as fi, dst.open('w') as fo:
+        for line in fi:
+            d = json.loads(line)
+            row = {
+                'id': d['id'], 'game_id': d['game_id'], 'split': d['split'],
+                'moment_type': d['moment_type'], 'player_rating': d['player_rating'],
+                'messages': dossier_to_messages(d, version=2),
+                'source': d['source'], 'licence': d['licence'], 'attribution': d.get('attribution', ''),
+            }
+            fo.write(json.dumps(row, ensure_ascii=False) + '\n')
+print('Re-rendered v2 prompts cleanly.')
+"
   # 1. Sample K=4 teacher candidates (1 greedy + 3 diverse) on train v2
   python -m dossier.hillclimb_tools sample-k \
     --prompts "$DATA/prompts-train-v2.jsonl" \
     --model "$TEACHER_MODEL" $TEACHER_QUANT \
-    --k 4 --temperature 0.65 --max-tokens 240 \
+    --k 4 --temperature 0.65 --max-tokens 220 \
     --out "$OUT/teacher/cands-v2-k4.jsonl"
 
   # Also generate greedy teacher on held-out v2 for teacher ceiling comparison
   python "$REPO/models/coach-narrator/review-writer/write.py" \
     --prompts "$DATA/prompts-heldout-v2.jsonl" \
-    --writer "$TEACHER_WRITER" $TEACHER_QUANT --max-tokens 240 --out-dir "$OUT/teacher"
+    --writer "$TEACHER_WRITER" $TEACHER_QUANT --max-tokens 220 --out-dir "$OUT/teacher"
 
   # 2. Strict Best-of-4 selection (0 truth misses + >=0.70 pedagogical coverage) + off-policy DPO pairs
   python -m dossier.hillclimb_tools select-sft \
@@ -119,11 +139,11 @@ run_v2() {
     --out-sft "$OUT/sft/sft-v2.jsonl" \
     --out-dpo "$OUT/dpo/dpo-offpolicy-v2.jsonl" | tee "$OUT/sft/sft-v2-report.json"
 
-  # 3. Fine-tune Student v2 (rank 32, 3 epochs, lr 1.8e-4 — still Workers-AI compatible!)
+  # 3. Fine-tune Student v2 (rank 32, 2 epochs, lr 1.8e-4 — still Workers-AI compatible!)
   python "$REPO/models/coach-narrator/review-writer/finetune.py" \
     --data "$OUT/sft/sft-v2.jsonl" \
     --out "$OUT/Llama-3.2-3B-coach-dossier-v2" \
-    --epochs 3.0 --lr 1.8e-4 --rank 32 --batch 8 --accum 2 2>&1 | tee "$OUT/train-v2.log"
+    --epochs 2.0 --lr 1.8e-4 --rank 32 --batch 8 --accum 2 2>&1 | tee "$OUT/train-v2.log"
 
   # 4. Generate held-out v2 AND train v2 (for on-policy DPO mining!) with Student v2
   python "$REPO/models/coach-narrator/review-writer/write.py" \
