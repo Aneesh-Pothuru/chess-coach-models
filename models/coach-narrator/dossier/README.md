@@ -143,14 +143,56 @@ All training and evaluation ran on a single Colab L4 (`23 GB`) GPU via `colab/tr
 
 ---
 
-## 8. Weights & App Integration (Cloudflare Workers AI Compatible)
+## 8. Published Weights & How to Use It
 
-All three adapters target `unsloth/Llama-3.2-3B-Instruct`, attention projections only (`q_proj`, `k_proj`, `v_proj`, `o_proj`), rank `<= 32`, `model_type: "llama"`, `< 300 MB` — directly compatible with Cloudflare Workers AI LoRA serving and `review-writer/write.py --lora`:
+**Published GitHub Release:** [`Llama-3.2-3B-coach-dossier-v3`](https://github.com/Aneesh-Pothuru/chess-coach-models/releases/tag/Llama-3.2-3B-coach-dossier-v3) (`Llama-3.2-3B-coach-dossier-v3.zip`, `65 MB`, SHA-256 `c37a6f9aef144255797b9777dc520da2306e3c7febd4bcf974fcc9289c1fe97d`, bundled with `adapter_model.safetensors`, `adapter_config.json`, Llama 3.2 `LICENSE.txt`, and `Notice.txt`).
+
+All three adapters target `unsloth/Llama-3.2-3B-Instruct`, attention projections only (`q_proj`, `k_proj`, `v_proj`, `o_proj`), rank `<= 32`, `model_type: "llama"`, `< 300 MB` — directly compatible with **Cloudflare Workers AI** LoRA serving, **vLLM**, and Hugging Face **PEFT**:
 
 | Adapter | Size | Rank | `adapter_model.safetensors` SHA-256 | Local Path (git-ignored) |
 |---|---:|---:|---|---|
 | `Llama-3.2-3B-coach-dossier-v1` | 35.0 MB | 16 | `3796f05d96d6ca8d0add05fb130ade7c60b00c70de3e484241b044eae9b8ef3f` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v1/` |
 | `Llama-3.2-3B-coach-dossier-v2` | 70.0 MB | 32 | `bdaa2b326440c4f8698bed8040a5ff5265545a695b65c59d1c9f247e168759cd` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v2/` |
-| **`Llama-3.2-3B-coach-dossier-v3`** *(recommended)* | **70.0 MB** | **32** | **`1b601f625932277c4fc7565fafcafd0ac65961029da0dffb288e1e52df7d05d3`** | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v3/` |
+| **`Llama-3.2-3B-coach-dossier-v3`** *(published)* | **70.0 MB** | **32** | **`1b601f625932277c4fc7565fafcafd0ac65961029da0dffb288e1e52df7d05d3`** | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v3/` |
+
+### Quickstart: Run on a Position
+
+1. **Build a Coaching Dossier** (Stockfish + Maia-3 + gated `puzzle-themes` + heuristics) and render Prompt `v2`:
+
+```python
+from dossier.dossier import assemble_dossier, dossier_to_messages
+from dossier.eval_narrator import check_dossier_narration
+from dossier.heuristics import template_narration
+from dossier.models_bridge import Maia3Scorer, StockfishAnalyzer, ThemeClassifier
+
+sf = StockfishAnalyzer(nodes=150_000)
+maia = Maia3Scorer(model_name="maia3-23m")
+themes = ThemeClassifier()
+
+sf_out = sf.analyse_position(fen, played_uci=move_played_uci)
+maia_cur = maia.score_batch([(fen, player_rating)])[0]
+maia_next = maia.score_batch([(fen, min(2200, player_rating + 300))])[0]
+# (plus line_playability and gated themes — see dossier/build_dataset.py for the batched helper)
+messages = dossier_to_messages(dossier, version=2)
+```
+
+2. **Generate Coaching Prose** (use **Prompt `v2`** — `version=2` — with `student-v3`):
+   - **Cloudflare Workers AI:** upload `adapter_model.safetensors` + `adapter_config.json` as a finetune for `@cf/meta/llama-3.2-3b-instruct`, pass `messages`, `temperature: 0`, `max_tokens: 220`, and `lora: "<finetune-id>"`.
+   - **vLLM:** `python models/coach-narrator/review-writer/write.py --prompts prompts-v2.jsonl --writer llama-3.2-3b --lora Llama-3.2-3B-coach-dossier-v3 --max-tokens 220`
+   - **Python / PEFT (local MPS/CUDA/CPU):**
+
+```python
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("unsloth/Llama-3.2-3B-Instruct")
+base = AutoModelForCausalLM.from_pretrained("unsloth/Llama-3.2-3B-Instruct")
+model = PeftModel.from_pretrained(base, "Llama-3.2-3B-coach-dossier-v3")
+inputs = tok.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_tensors="pt")
+out = model.generate(inputs, max_new_tokens=200, do_sample=False)
+text = tok.decode(out[0][inputs.shape[-1]:], skip_special_tokens=True).strip()
+```
+
+3. **Production Safety Gate (Recommended):** Always verify the generated narration with `check_dossier_narration(text, dossier)` (`< 1 ms`, pure Python); on the rare ~2.5% of positions where any check fails, fall back cleanly to `template_narration(dossier)` (`100%` truthful) so users never see a hallucinated move, square, or forcedness claim.
 
 Full aggregate evaluation and blind-judge JSON reports are committed under [`results/`](results/).
