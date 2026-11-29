@@ -266,11 +266,12 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
 
     # Anchor DPO reference to the SFT LoRA adapter (dual-adapter PeftModel) when TRL supports it,
     # so KL penalty keeps the student close to SFT rather than drifting back toward base Llama!
-    model = PeftModel.from_pretrained(base_model, args.sft_lora, adapter_name="train", is_trainable=True)
+    # Note: avoid adapter names like "train"/"eval" which collide with nn.Module methods in ModuleDict.
+    model = PeftModel.from_pretrained(base_model, args.sft_lora, adapter_name="policy", is_trainable=True)
     use_dual_ref = True
     try:
-        model.load_adapter(args.sft_lora, adapter_name="ref", is_trainable=False)
-        model.set_adapter("train")
+        model.load_adapter(args.sft_lora, adapter_name="reference", is_trainable=False)
+        model.set_adapter("policy")
     except Exception:
         use_dual_ref = False
 
@@ -293,8 +294,8 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
         seed=0,
     )
     if use_dual_ref:
-        cfg_kwargs["model_adapter_name"] = "train"
-        cfg_kwargs["ref_adapter_name"] = "ref"
+        cfg_kwargs["model_adapter_name"] = "policy"
+        cfg_kwargs["ref_adapter_name"] = "reference"
     try:
         cfg = DPOConfig(**cfg_kwargs)
     except TypeError:
@@ -305,11 +306,11 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
     trainer = DPOTrainer(model=model, ref_model=None, args=cfg, train_dataset=data, processing_class=tokenizer)
     t0 = time.time()
     result = trainer.train()
-    # Save ONLY the trained adapter ("train") directly into args.out so adapter_model.safetensors sits at root!
+    # Save ONLY the trained adapter ("policy") directly into args.out so adapter_model.safetensors sits at root!
     Path(args.out).mkdir(parents=True, exist_ok=True)
     try:
-        trainer.model.save_pretrained(args.out, selected_adapters=["train"])
-        nested = Path(args.out) / "train"
+        trainer.model.save_pretrained(args.out, selected_adapters=["policy"])
+        nested = Path(args.out) / "policy"
         if nested.is_dir():
             for item in nested.iterdir():
                 item.replace(Path(args.out) / item.name)
