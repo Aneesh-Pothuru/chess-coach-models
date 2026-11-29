@@ -264,19 +264,12 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
     except TypeError:
         base_model = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=torch.bfloat16)
 
-    # Anchor DPO reference to the SFT LoRA adapter (dual-adapter PeftModel) when TRL supports it,
-    # so KL penalty keeps the student close to SFT rather than drifting back toward base Llama!
-    # Note: avoid adapter names like "train"/"eval" which collide with nn.Module methods in ModuleDict.
-    model = PeftModel.from_pretrained(base_model, args.sft_lora, adapter_name="policy", is_trainable=True)
-    use_dual_ref = True
-    try:
-        model.load_adapter(args.sft_lora, adapter_name="reference", is_trainable=False)
-        model.set_adapter("policy")
-    except Exception:
-        use_dual_ref = False
+    # TRL's DPOTrainer automatically copies the pretrained "default" LoRA adapter into a frozen "ref"
+    # adapter when given a PeftModel with ref_model=None, anchoring KL right at the SFT policy!
+    model = PeftModel.from_pretrained(base_model, args.sft_lora, is_trainable=True)
 
     steps = max(1, math.ceil(len(rows) / (args.batch * args.accum)) * int(math.ceil(args.epochs)))
-    cfg_kwargs: dict[str, Any] = dict(
+    cfg = DPOConfig(
         output_dir=f"{args.out}-run",
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
@@ -293,30 +286,16 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
         report_to=[],
         seed=0,
     )
-    if use_dual_ref:
-        cfg_kwargs["model_adapter_name"] = "policy"
-        cfg_kwargs["ref_adapter_name"] = "reference"
-    try:
-        cfg = DPOConfig(**cfg_kwargs)
-    except TypeError:
-        cfg_kwargs.pop("model_adapter_name", None)
-        cfg_kwargs.pop("ref_adapter_name", None)
-        cfg = DPOConfig(**cfg_kwargs)
 
     trainer = DPOTrainer(model=model, ref_model=None, args=cfg, train_dataset=data, processing_class=tokenizer)
     t0 = time.time()
     result = trainer.train()
-    # Save ONLY the trained adapter ("policy") directly into args.out so adapter_model.safetensors sits at root!
+    # Remove the frozen reference adapter (if TRL added one) so only the trained "default" adapter is saved at root.
+    if hasattr(trainer.model, "peft_config") and "ref" in trainer.model.peft_config:
+        trainer.model.set_adapter("default")
+        trainer.model.delete_adapter("ref")
     Path(args.out).mkdir(parents=True, exist_ok=True)
-    try:
-        trainer.model.save_pretrained(args.out, selected_adapters=["policy"])
-        nested = Path(args.out) / "policy"
-        if nested.is_dir():
-            for item in nested.iterdir():
-                item.replace(Path(args.out) / item.name)
-            nested.rmdir()
-    except TypeError:
-        trainer.model.save_pretrained(args.out)
+    trainer.model.save_pretrained(args.out)
     cfg_path = Path(args.out) / "adapter_config.json"
     ac = json.loads(cfg_path.read_text())
     ac["model_type"] = args.model_type
@@ -327,7 +306,6 @@ def cmd_finetune_dpo(args: argparse.Namespace) -> None:
         "epochs": args.epochs,
         "lr": args.lr,
         "beta": args.beta,
-        "dual_ref": use_dual_ref,
         "steps": result.global_step,
         "train_loss": round(result.training_loss, 4),
         "adapter_mb": round(weights.stat().st_size / 2**20, 1),
