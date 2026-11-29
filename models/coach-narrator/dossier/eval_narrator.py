@@ -44,7 +44,8 @@ JARGON_LEAK = re.compile(
     r"attackingF2F7|defensiveMove|quietMove)\b"
 )
 OPP_POV_MISMATCH = re.compile(
-    r"\b(?:your move|you played|you blundered|your blunder|your mistake|your inaccuracy|you missed|you overlooked)\b",
+    r"\b(?:your move\s+(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8]|O-O|is\b|fails?\b|was\b|allows?\b|drops?\b|gives?\b|hands?\b|blunders?\b)|"
+    r"you played|you blundered|your blunder|your mistake|your inaccuracy|you missed|you overlooked)\b",
     re.I,
 )
 MARKDOWN = re.compile(r"(?:^|\n)\s*(?:#{1,6}\s|[-*]\s|\d+\.\s)|\*\*")

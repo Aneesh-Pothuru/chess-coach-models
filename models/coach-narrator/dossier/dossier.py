@@ -394,33 +394,44 @@ def render_dossier_text(dossier: dict[str, Any], *, version: int = 2) -> str:
             lines.append(f"Material: {who} {'up' if mat > 0 else 'down'} {abs(mat)} {pts}.")
         else:
             lines.append("Material: equal.")
+        def _pov_text(s: str) -> str:
+            if is_player:
+                return s
+            mover = dossier["you_play"]
+            opp = dossier["your_opponent_plays"]
+            out = s.replace("your opponent's", f"{opp}'s").replace("Your opponent's", f"{opp}'s")
+            out = out.replace("your opponent", opp).replace("Your opponent", opp)
+            out = out.replace("your ", f"{mover}'s ").replace("Your ", f"{mover}'s ")
+            out = out.replace("you ", f"{mover} ").replace("You ", f"{mover} ")
+            return out
+
         if scan.get("triggers"):
-            lines.append("Key board clues: " + ", ".join(scan["triggers"]) + ".")
+            lines.append("Key board clues: " + ", ".join(_pov_text(t) for t in scan["triggers"]) + ".")
         if scan.get("imbalances"):
-            lines.append("Imbalances: " + ", ".join(scan["imbalances"]) + ".")
+            lines.append("Imbalances: " + ", ".join(_pov_text(t) for t in scan["imbalances"]) + ".")
         if dossier.get("opponent_threat"):
             th = dossier["opponent_threat"]
-            lines.append(f"Threat if ignored: {_summarize_line_story(th)}.")
+            lines.append(f"Threat if ignored: {_pov_text(_summarize_line_story(th))}.")
         if dossier.get("played_refutation"):
             ref = dossier["played_refutation"]
             ref_themes = [humanize_motif(t) for t in (ref.get("themes") or [])]
             th_str = f" (motif: {', '.join(ref_themes)})" if ref_themes else ""
-            lines.append(f"Why {dossier['move_played']} fails: {_summarize_line_story(ref)}{th_str}.")
+            lines.append(f"Why {dossier['move_played']} fails: {_pov_text(_summarize_line_story(ref))}{th_str}.")
         if dossier.get("tempting_trap"):
             tr = dossier["tempting_trap"]
-            lines.append(f"Common trap: {tr['move']} ({tr['how_common']}) fails to {_summarize_line_story(tr)}.")
+            lines.append(f"Common trap: {tr['move']} ({tr['how_common']}) fails to {_pov_text(_summarize_line_story(tr))}.")
 
         best_themes = [humanize_motif(t) for t in (best.get("themes") or [])]
         best_th = f" (motif: {', '.join(best_themes)})" if best_themes else ""
         crit = " [only strong continuation]" if best.get("is_critical_only_move") else ""
-        lines.append(f"Best move: {best['move']}{crit}: {_summarize_line_story(best)}{best_th}.")
+        lines.append(f"Best move: {best['move']}{crit}: {_pov_text(_summarize_line_story(best))}{best_th}.")
         if prac:
             lines.append(
                 f"Practical alternative: {prac['move']} ({prac.get('how_common_current_band', 'a natural choice')}): "
-                f"{_summarize_line_story(prac)}."
+                f"{_pov_text(_summarize_line_story(prac))}."
             )
         lines.append(
-            f"Coaching focus: {bg['current_band_goal']}. Ambitious upgrade: {bg['next_band_goal']}."
+            f"Coaching focus: {_pov_text(bg['current_band_goal'])}. Ambitious upgrade: {_pov_text(bg['next_band_goal'])}."
         )
         return "\n".join(lines)
 
