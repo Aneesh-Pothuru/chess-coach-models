@@ -140,17 +140,7 @@ whenever such a model has a run that names a `base`. Its card says so.
 
 ## The data rule
 
-This repository is public. Models are trained and tested on open data (the
-Lichess database, CC0). The player's own data (games, notes, calibration
-answers, a profile, puzzles from a paid course) stays in the app's repository,
-or under `private/` here, which git ignores: a script reads it at run time,
-writes anything per game under `private/<name>/`, and commits aggregates. A
-card or a paper may show a few positions from the player's games, as boards
-with their moves, FEN and UCI, but never a link to a game, a game id or the
-account name. A run record names the processor it ran on, never the machine.
-`scripts/check_private.py` runs in CI and fails on the shapes that data takes;
-it also reads extra patterns from the `PRIVATE_PATTERNS` secret, so a pattern
-that is itself private never appears in the repository.
+This repository is public. The player's own personal account data (personal Chess.com games, notes, calibration answers, account profile) stays in the app's repository, or under `private/` here, which git ignores: a script reads it at run time, writes anything per game under `private/<name>/`, and commits aggregates. A card or a paper may show a few positions from the player's games, as boards with their moves, FEN and UCI, but never a link to a game, a game id or the account name. A run record names the processor it ran on, never the machine. `scripts/check_private.py` runs in CI and fails on the shapes that data takes; it also reads extra patterns from the `PRIVATE_PATTERNS` secret, so a pattern that is itself private never appears in the repository.
 
 Weights and datasets are not committed (`artifacts/` and `data/` are ignored).
 A model's card says where its weights are and gives their hash.

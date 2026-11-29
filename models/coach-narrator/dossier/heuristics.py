@@ -608,20 +608,27 @@ def template_narration(dossier: dict[str, Any]) -> str:
     scan = dossier.get("board_scan") or {}
     triggers = scan.get("triggers") or []
     threat = dossier.get("opponent_threat")
+    is_player = dossier.get("is_player_move", True) is not False
+    mover = dossier.get("you_play") or "White"
+    opp = dossier.get("your_opponent_plays") or "Black"
     if threat and threat.get("carried_out"):
-        parts.append(f"Before moving, notice that your opponent threatens {threat['move']} ({threat['summary']}).")
+        if is_player:
+            parts.append(f"Before moving, notice that your opponent threatens {threat['move']} ({threat['summary']}).")
+        else:
+            parts.append(f"Before moving, {opp} already threatened {threat['move']} ({threat['summary']}).")
     elif triggers:
         parts.append(f"Notice first that {triggers[0]}.")
 
     played = dossier.get("move_played")
     grade = dossier.get("grade")
     refutation = dossier.get("played_refutation")
+    move_subject = f"Your move {played}" if is_player else f"{mover}'s move {played}"
     if played and grade in ("a blunder", "a mistake", "an inaccuracy"):
         if refutation and refutation.get("line"):
             reply = refutation["line"][0]["move"]
-            parts.append(f"Your move {played} is {grade} because after {reply} it {refutation['how_it_ends']}.")
+            parts.append(f"{move_subject} is {grade} because after {reply} it {refutation['how_it_ends']}.")
         else:
-            parts.append(f"Your move {played} is {grade}.")
+            parts.append(f"{move_subject} is {grade}.")
     elif played and grade in ("the best move", "a good move"):
         parts.append(f"{played} is {grade} here.")
 
@@ -630,17 +637,17 @@ def template_narration(dossier: dict[str, Any]) -> str:
     practical = rec.get("practical_current_band")
     if practical and practical.get("move") and practical["move"] != best.get("move"):
         parts.append(
-            f"At your level, {practical['move']} is a solid practical choice ({practical.get('how_it_ends', 'keeps the position sound')}), "
-            f"while {best.get('move')} is the sharper next-band option ({best.get('how_it_ends', '')})."
+            f"For a clean game, {practical['move']} is a solid practical choice ({practical.get('how_it_ends', 'keeps the position sound')}), "
+            f"while {best.get('move')} is the sharper tactical continuation ({best.get('how_it_ends', '')})."
         )
     elif best.get("move"):
         seq = " ".join(p["move"] for p in (best.get("line") or [])[:4])
         themes = best.get("themes") or []
         theme_note = f" using {themes[0]}" if themes else ""
-        parts.append(f"Better is {best['move']}{theme_note}: {seq} ({best.get('how_it_ends', 'improves your position')}).")
+        parts.append(f"Better is {best['move']}{theme_note}: {seq} ({best.get('how_it_ends', 'improves the position')}).")
 
     if triggers:
-        parts.append("Next time, scan hanging pieces, checks, and your opponent's best reply before committing.")
+        parts.append("Next time, scan loose pieces, checks, and the strongest reply before committing.")
     else:
-        parts.append("Next time, check your opponent's most forcing reply before choosing your move.")
+        parts.append("Next time, check the sharpest tactical reply before choosing your move.")
     return " ".join(parts)

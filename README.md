@@ -171,10 +171,7 @@ the app as its own pull request there. Some scripts measure the app's own code t
 [`bridge/winprob-parity`](bridge/winprob-parity/) holds the lab's win probability, which labels a
 blunder, to the app's.
 
-This repository is public and the app is one player's. Models are trained and tested on open data.
-Anything of the player's (games, notes, a profile, puzzles from a paid course) stays in the app's
-repository or under `private/`, which git ignores, and `scripts/check_private.py` fails CI on the
-shapes that data takes.
+This repository is public and the app is one player's. Personal account data (Chess.com games, notes, a profile) stays in the app's repository or under `private/`, which git ignores, and `scripts/check_private.py` fails CI on the shapes that data takes.
 
 One study of the app's own code is still here, [`projects/learner-solve-chance`](projects/),
 because it is waiting on data. It leaves when it reports.

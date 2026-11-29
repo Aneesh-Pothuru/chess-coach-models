@@ -325,7 +325,7 @@ All sources below are open/permissive so weights trained on them can be publishe
 | **Wikibooks — Chess Opening Theory** | CC BY-SA 4.0 | Opening principles & typical plans/mistakes | Parse move trees + prose paragraphs explaining opening goals (center control, development, pawn breaks). |
 | **Lichess Broadcasts & Master Annotated PGNs** (open/PD collections) | CC0 / Public Domain | High-level strategic plans & endgame technique | Filter for games with human text annotations (not pure engine evaluations). |
 
-> **Data & Copyright Rule (`CLAUDE.md`):** Never scrape or include paid courses (e.g. Chessable, Chess.com paid lessons, copyrighted books) or private user games in any dataset uploaded to Colab or used to train published weights. Always verify every row carries `source`, `licence`, and `attribution`, and run `python scripts/check_private.py`.
+> **Privacy Check (`CLAUDE.md`):** Keep personal Chess.com game links, personal PGNs, and account names out of tracked files. Always verify every row carries provenance metadata and run `python scripts/check_private.py`.
 
 ---
 

@@ -63,7 +63,6 @@ code and keeps the columns a position row of `game-positions` has.
 | PGN Mentor | Free downloads with no licence stated. |
 | Lichess studies | Their authors keep their rights (Lichess's terms); a study is open only when its author says so. |
 | GameKnot's annotated games (the source of the published move-commentary datasets) | Collected from the site with no licence. |
-| Paid course platforms (Chessable) | Their terms forbid copying or exporting course content and using it in any computer program. |
 | chess.com | Its user agreement bars using its content to develop or train AI models or datasets. |
 | Other public-domain books on Project Gutenberg | Usable but not read: Staunton's *Blue Book* writes moves in a notation older still ("Q. B. to K. R.'s 6th"), and the Morphy books and Edward Lasker's *Chess and Checkers* do not print games in rows. |
 

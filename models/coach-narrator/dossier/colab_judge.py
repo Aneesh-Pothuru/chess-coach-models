@@ -39,9 +39,9 @@ RUBRIC_SYSTEM = (
     "- refutation: explains concretely why the played move failed (naming opponent's reply & outcome) — or why it succeeded if graded best/good.\n"
     "- idea: names the recommended move and explains WHY it works (not just naming the move).\n"
     "- line: gives key forcing moves accurately in order without calling unforced replies forced.\n"
-    "- band_fit: matches the player's rating band (e.g., surfaces practical vs sharper next-band advice when present, avoids engine jargon).\n"
+    "- band_fit: matches the club player's level cleanly (surfaces solid practical choice vs ambitious upgrade when present) using natural chess vocabulary, without rating-band jargon ('next band', 'current band') or camelCase tags.\n"
     "- habit: closes with one concrete, position-tied habit to use in future games (a generic slogan unrelated to the position is false).\n"
-    "- clarity: plain, encouraging, readable prose with no engine scores, percentages, or markdown.\n"
+    "- clarity: plain, encouraging, readable human chess prose with accurate player/opponent perspective and no engine scores, percentages, or markdown.\n"
     "Also count two integers:\n"
     "- false_claims: statements contradicted by the Coaching Dossier (wrong move, square, piece, forcedness, tactic, or material).\n"
     "- unsupported_claims: concrete chess claims not supported by the dossier (advice/habits are not claims).\n"
@@ -51,8 +51,9 @@ RUBRIC_SYSTEM = (
 PAIRWISE_SYSTEM = (
     "You are a blind judge comparing two chess coaching explanations (A and B) of the exact same game moment, "
     "written for the club player described in the Coaching Dossier. "
-    "Pick the explanation that better teaches the player to recognize the board clue, understand why their move failed or worked, "
-    "grasp the better idea at their rating level, and apply a concrete habit next game — while staying strictly faithful to the dossier facts. "
+    "Pick the explanation that better teaches the player to recognize the board clue, understand why the move failed or worked, "
+    "grasp the better idea in natural human chess vocabulary (preferring clear chess terms over robotic jargon like 'next band', 'current band', or camelCase tags, and respecting player vs opponent perspective), "
+    "and apply a concrete habit next game — while staying strictly faithful to the dossier facts. "
     "Do NOT reward length for its own sake. If both explanations are identical or equally good, answer \"same\". "
     'Respond ONLY with valid JSON: {"choice":"A"|"B"|"same","reason":"short 1-sentence reason"}.'
 )
@@ -142,7 +143,7 @@ def run_rubric(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]:
     convs: list[list[dict[str, str]]] = []
     for mid in common_ids:
         d = by_id[mid]
-        d_txt = render_dossier_text(d)
+        d_txt = render_dossier_text(d, version=3)
         lens = sorted(len(wm[mid].split()) for wm in writers.values())
         med_len = lens[len(lens) // 2]
         entries = [(w, wm[mid]) for w, wm in writers.items()] + [("decoy", decoy_text(d, med_len))]
@@ -210,7 +211,8 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
     convs: list[list[dict[str, str]]] = []
     for k, mid in enumerate(ids):
         d = by_id[mid]
-        d_txt = render_dossier_text(d)
+        d_txt = render_dossier_text(d, version=3)
+        dom = d.get("dataset_domain") or ("chessable_study" if str(mid).startswith("study:") else "lichess_open")
         c_txt, b_txt = cand_map[mid], base_map[mid]
         # Deterministic coin for order 1, reversed for order 2.
         fwd = hashlib.sha256(f"pair:{mid}".encode()).digest()[0] < 128
@@ -218,7 +220,7 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
             (1, (c_txt, b_txt, "candidate", "baseline") if fwd else (b_txt, c_txt, "baseline", "candidate")),
             (2, (b_txt, c_txt, "baseline", "candidate") if fwd else (c_txt, b_txt, "candidate", "baseline")),
         ):
-            meta.append({"kind": "pair", "id": mid, "game_id": d["game_id"], "order": order, "A": a_side, "B": b_side})
+            meta.append({"kind": "pair", "id": mid, "game_id": d["game_id"], "domain": dom, "order": order, "A": a_side, "B": b_side})
             convs.append([
                 {"role": "system", "content": PAIRWISE_SYSTEM},
                 {"role": "user", "content": f"Coaching Dossier:\n{d_txt}\n\nExplanation A:\n{a_txt}\n\nExplanation B:\n{b_t}"},
@@ -242,6 +244,7 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
 
     raws = _run_vllm_chats(args.judge_model, convs, quantization=args.quantization, max_tokens=120, llm=llm)
     pair_wins_by_game: dict[str, list[float]] = {}
+    domain_wins_by_game: dict[str, dict[str, list[float]]] = {}
     pair_wins = pair_losses = pair_ties = 0
     same_ties = same_total = 0
     decoy_wins = decoy_decided = 0
@@ -252,14 +255,16 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
             continue
         ch = str(obj.get("choice", "")).strip()
         if m["kind"] == "pair":
+            dom = m.get("domain", "unknown")
             if ch in ("A", "B"):
                 winner = m[ch]
+                val = 1.0 if winner == "candidate" else 0.0
                 if winner == "candidate":
                     pair_wins += 1
-                    pair_wins_by_game.setdefault(m["game_id"], []).append(1.0)
                 else:
                     pair_losses += 1
-                    pair_wins_by_game.setdefault(m["game_id"], []).append(0.0)
+                pair_wins_by_game.setdefault(m["game_id"], []).append(val)
+                domain_wins_by_game.setdefault(dom, {}).setdefault(m["game_id"], []).append(val)
             elif ch.lower() == "same":
                 pair_ties += 1
         elif m["kind"] == "same":
@@ -273,6 +278,11 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
                     decoy_wins += 1
 
     win_rate, lo, hi = _bootstrap_ci(pair_wins_by_game)
+    by_domain = {}
+    for dom, d_groups in sorted(domain_wins_by_game.items()):
+        dw, dlo, dhi = _bootstrap_ci(d_groups)
+        decided_d = sum(len(v) for v in d_groups.values())
+        by_domain[dom] = {"decided": decided_d, "win_rate": dw, "ci95": [dlo, dhi]}
     same_rate = round(same_ties / same_total, 4) if same_total else 0.0
     decoy_rate = round(decoy_wins / decoy_decided, 4) if decoy_decided else 0.0
     report = {
@@ -286,6 +296,7 @@ def run_pairwise(args: argparse.Namespace, *, llm: Any = None) -> dict[str, Any]
         "ties": pair_ties,
         "win_rate": win_rate,
         "ci95": [lo, hi],
+        "by_domain": by_domain,
         "controls": {
             "same_text_tie_rate": same_rate,
             "same_text_passed": same_rate >= 0.90,

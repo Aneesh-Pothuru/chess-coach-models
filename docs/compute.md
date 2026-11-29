@@ -11,10 +11,7 @@ what it costs, and how long it takes.
 
 ## The rules behind the table
 
-- **The player's data never goes to Colab or to GitHub Actions**, and only aggregates of it are
-  committed here ([`CLAUDE.md`](../CLAUDE.md), "The data rule"). A model's check on the player's
-  own games runs on the desktop, with its files under `private/` there. Open data (the Lichess
-  database) can go anywhere.
+- **Personal account data (Chess.com links/PGNs, account names) never gets committed to the repo** ([`CLAUDE.md`](../CLAUDE.md), "The data rule"). A model's check on the player's own games runs with its per-game files under `private/`, and only aggregates are committed here. Training datasets (open Lichess data and prepared study/position corpora) can train on Colab GPU.
 - **A bridge script runs where the app's repository can be read:** on the desktop, or in a Claude
   session that has access to it. The study still under [`projects/`](../projects/) runs in its
   own session, with its per-attempt rows under `private/` there, until it reports.

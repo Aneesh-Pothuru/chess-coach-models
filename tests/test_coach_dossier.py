@@ -109,3 +109,86 @@ def test_dossier_assembly_and_truth_checker():
     # Deterministic template passes truth check.
     tmpl = template_narration(d)
     assert check_dossier_narration(tmpl, d) == []
+
+
+def test_prompt_v3_jargon_pov_and_polarity_checks():
+    fen = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+    sf = {
+        "lines": [
+            {"move": "h5f7", "pv": ["h5f7"], "cp": None, "mate": 1, "win": 100.0},
+            {"move": "g1f3", "pv": ["g1f3", "f6h5"], "cp": -50, "mate": None, "win": 45.0},
+        ],
+        "best_win": 100.0,
+        "forcing_margin": 55.0,
+        "played": {"move": "g1f3", "pv": ["g1f3", "f6h5"], "cp": -50, "mate": None, "win": 45.0, "rank": 2},
+        "played_loss": 55.0,
+        "extras": [],
+        "threat": None,
+    }
+    maia_cur = {"top": [{"uci": "h5f7", "san": "Qxf7#", "prob": 0.45}], "policy": {"h5f7": 0.45, "g1f3": 0.25}, "human_score_pct": 85.0}
+    maia_nxt = {"top": [{"uci": "h5f7", "san": "Qxf7#", "prob": 0.85}], "policy": {"h5f7": 0.85, "g1f3": 0.05}, "human_score_pct": 95.0}
+
+    d_opp = assemble_dossier(
+        moment_id="test:opp",
+        game_id="test",
+        split="heldout",
+        moment_type="missed_tactic",
+        fen=fen,
+        player_rating=1300,
+        move_played_uci="g1f3",
+        sf=sf,
+        maia_cur=maia_cur,
+        maia_next=maia_nxt,
+        line_playability={"h5f7": "intuitive", "g1f3": "intuitive"},
+        best_themes=[{"tag": "hangingPiece", "word": "hangingPiece", "prob": 0.90}],
+        refutation_themes=[],
+        source="test",
+        licence="CC0 1.0",
+        is_player_move=False,
+    )
+    assert d_opp is not None
+    txt_v3 = render_dossier_text(d_opp, version=3)
+    assert "Side to move: White (opponent)" in txt_v3
+    assert "next band" not in txt_v3.lower()
+    assert "hangingPiece" not in txt_v3
+    assert "loose piece" in txt_v3
+
+    # Template passes cleanly on opponent POV without jargon!
+    assert check_dossier_narration(template_narration(d_opp), d_opp) == []
+
+    # Jargon leak & wrong POV get caught!
+    bad_jargon = (
+        "White's move Nf3 is a blunder because Nxh5 wins the queen. "
+        "At the next band, Qxf7# delivers checkmate using hangingPiece. "
+        "Next time, scan loose pieces and checks around the king before moving."
+    )
+    j_misses = check_dossier_narration(bad_jargon, d_opp)
+    assert any("jargon" in m for m in j_misses)
+
+    bad_pov = (
+        "Your move Nf3 is a blunder because Black replies Nxh5 and wins the queen. "
+        "Instead, Qxf7# delivers checkmate right away. "
+        "Next time, scan checks and loose pieces before developing."
+    )
+    p_misses = check_dossier_narration(bad_pov, d_opp)
+    assert any("POV" in m for m in p_misses)
+
+    # Defensive polarity flip check.
+    d_def = dict(d_opp)
+    d_def["is_player_move"] = True
+    d_def["recommendation"] = {
+        "best": {
+            "move": "Nf3",
+            "uci": "g1f3",
+            "line": [{"ply": 1, "by": "White", "move": "Nf3", "uci": "g1f3", "piece": "knight", "from": "g1", "to": "f3"}],
+            "how_it_ends": "loses a pawn",
+            "themes": [],
+        },
+        "practical_current_band": None,
+    }
+    bad_pol = (
+        "Notice the loose piece on h5 before committing. "
+        "Playing Nf3 wins a pawn and keeps the position clean against Black's counterplay. "
+        "Next time, always scan checks and captures before choosing your move."
+    )
+    assert any("polarity" in m for m in check_dossier_narration(bad_pol, d_def))

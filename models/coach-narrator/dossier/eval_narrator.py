@@ -36,6 +36,17 @@ FORCED = re.compile(
 )
 RAW_SCORE = re.compile(r"(?:[+-]\d+\.\d+|\b\d+\s*(?:cp|centipawns?)\b|\b\d{1,3}(?:\.\d+)?\s*%)", re.I)
 META_LEAK = re.compile(r"\b(?:stockfish|maia-?[23]?|engine score|dossier|centipawn)\b", re.I)
+JARGON_LEAK = re.compile(
+    r"\b(?:current|next|your|higher|lower|rating)[- ]bands?\b|"
+    r"\b(?:hangingPieces?|backRankMate|discoveredAttack|discoveredCheck|doubleCheck|"
+    r"capturingDefender|trappedPiece|exposedKing|kingsideAttack|queensideAttack|"
+    r"advancedPawn|xRayAttack|smotheredMate|operaMate|pillsburysMate|epauletteMate|"
+    r"attackingF2F7|defensiveMove|quietMove)\b"
+)
+OPP_POV_MISMATCH = re.compile(
+    r"\b(?:your move|you played|you blundered|your blunder|your mistake|your inaccuracy|you missed|you overlooked)\b",
+    re.I,
+)
 MARKDOWN = re.compile(r"(?:^|\n)\s*(?:#{1,6}\s|[-*]\s|\d+\.\s)|\*\*")
 
 TACTIC_PATTERNS = {
@@ -71,12 +82,12 @@ PIECE_WORDS = ("queen", "rook", "bishop", "knight", "pawn", "exchange")
 HABIT_CUE = re.compile(
     r"\b(?:next time|habit|before (?:you |playing|moving|committing|developing)|always check|make sure|scan for|"
     r"look for|ask yourself|keep in mind|get into the habit|remember to|pause to|check your opponent'?s|"
-    r"watch for|count (?:the )?(?:attackers|defenders)|aim to|at your level|as you climb|next band|stronger players)\b",
+    r"watch for|count (?:the )?(?:attackers|defenders)|aim to|club level|stronger players|always scan|take a moment)\b",
     re.I,
 )
 BAND_CUE = re.compile(
     r"\b(?:at your level|your band|next level|next band|stronger players|practical|safer|sharper|around \d{4}|"
-    r"as you improve|as you climb|step up|solid choice|reliable)\b",
+    r"as you improve|as you climb|step up|solid choice|reliable|clean game|ambitious|club level|tactical upgrade)\b",
     re.I,
 )
 
@@ -146,7 +157,13 @@ def _walked_piece_squares(dossier: dict[str, Any]) -> set[tuple[str, str]]:
     return seen
 
 
-def check_dossier_narration(text: str, dossier: dict[str, Any], *, max_words: int = 125) -> list[str]:
+def check_dossier_narration(
+    text: str,
+    dossier: dict[str, Any],
+    *,
+    max_words: int = 125,
+    check_jargon: bool = True,
+) -> list[str]:
     """Return list of factual/formatting violations (empty list = 100% truth pass)."""
     text = (text or "").strip()
     if not text:
@@ -162,6 +179,10 @@ def check_dossier_narration(text: str, dossier: dict[str, Any], *, max_words: in
         misses.append("leaks raw engine score or percentage")
     if META_LEAK.search(text):
         misses.append("mentions engine/model/dossier internals")
+    if check_jargon and JARGON_LEAK.search(text):
+        misses.append(f"uses jargon or camelCase motif ({JARGON_LEAK.search(text).group(0)})")
+    if dossier.get("is_player_move") is False and OPP_POV_MISMATCH.search(text):
+        misses.append(f"wrong POV on opponent move ({OPP_POV_MISMATCH.search(text).group(0)})")
     if MARKDOWN.search(text):
         misses.append("contains markdown formatting or list")
 
@@ -318,6 +339,22 @@ def check_dossier_narration(text: str, dossier: dict[str, Any], *, max_words: in
             if claimed and not COST_WORDS.search(low) and not any(re.search(rf"\b{pw}s?\b", low) for pw in cost_pieces):
                 misses.append(f"claims winning {gained.strip()} while omitting exchange cost ({cost.strip()})")
 
+    # 7. Material polarity check: if the best line is defensive (ends with "loses ...") and NO recommended
+    #    line wins material, flag claiming the best move "wins a <piece>" or "gains a <piece>".
+    rec = dossier.get("recommendation") or {}
+    best_end = ((rec.get("best") or {}).get("how_it_ends") or "").lower()
+    prac_end = ((rec.get("practical_current_band") or {}).get("how_it_ends") or "").lower()
+    best_bare = _bare((rec.get("best") or {}).get("move") or "")
+    if best_end.startswith("loses ") and not prac_end.startswith("wins "):
+        for sentence in sentences:
+            s_low = sentence.lower()
+            s_moves = {_bare(m) for m in SAN.findall(sentence)}
+            if best_bare and best_bare in s_moves:
+                if re.search(r"\b(?:wins?|winning|gains?)\s+(?:a|an|the)\s+(?:queen|rook|bishop|knight|pawn|piece|exchange|material)\b", s_low):
+                    if not re.search(r"\b(?:opponent|black|white)\s+(?:wins?|gains?)\b", s_low):
+                        misses.append(f"flips defensive polarity on {best_bare} (dossier says '{best_end}')")
+                        break
+
     return misses
 
 
@@ -402,12 +439,19 @@ def pedagogical_coverage(text: str, dossier: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def evaluate_texts(dossiers: list[dict[str, Any]], texts: list[dict[str, Any]], *, max_words: int = 125) -> dict[str, Any]:
+def evaluate_texts(
+    dossiers: list[dict[str, Any]],
+    texts: list[dict[str, Any]],
+    *,
+    max_words: int = 125,
+    check_jargon: bool = True,
+) -> dict[str, Any]:
     """Run deterministic truth + pedagogical coverage evaluation over held-out dossiers."""
     by_id = {d["id"]: d for d in dossiers}
     by_text = {(t.get("id") or t.get("key")): t.get("text", "") for t in texts}
     miss_counts: collections.Counter[str] = collections.Counter()
     by_type: dict[str, dict[str, Any]] = {}
+    by_domain: dict[str, dict[str, Any]] = {}
     cov_sums: collections.Counter[str] = collections.Counter()
     word_list: list[int] = []
     passed = 0
@@ -418,7 +462,7 @@ def evaluate_texts(dossiers: list[dict[str, Any]], texts: list[dict[str, Any]], 
             continue
         total += 1
         txt = by_text[mid]
-        misses = check_dossier_narration(txt, d, max_words=max_words)
+        misses = check_dossier_narration(txt, d, max_words=max_words, check_jargon=check_jargon)
         ok = len(misses) == 0
         passed += int(ok)
         for m in misses:
@@ -436,6 +480,12 @@ def evaluate_texts(dossiers: list[dict[str, Any]], texts: list[dict[str, Any]], 
         bucket["passed"] += int(ok)
         bucket["cov"] += cov["coverage_score"]
 
+        dom = d.get("dataset_domain") or ("chessable_study" if str(mid).startswith("study:") else "lichess_open")
+        db = by_domain.setdefault(dom, {"total": 0, "passed": 0, "cov": 0.0})
+        db["total"] += 1
+        db["passed"] += int(ok)
+        db["cov"] += cov["coverage_score"]
+
     word_list.sort()
     median_words = word_list[len(word_list) // 2] if word_list else 0
     return {
@@ -445,6 +495,10 @@ def evaluate_texts(dossiers: list[dict[str, Any]], texts: list[dict[str, Any]], 
         "median_words": median_words,
         "coverage": {k: round(cov_sums[k] / total, 4) for k in ("mentions_trigger", "mentions_refutation", "mentions_better", "mentions_line", "mentions_band", "mentions_habit", "good_length", "coverage_score")} if total else {},
         "misses": dict(miss_counts.most_common()),
+        "by_domain": {
+            k: {"total": v["total"], "truth_pass_rate": round(v["passed"] / v["total"], 4), "coverage": round(v["cov"] / v["total"], 4)}
+            for k, v in sorted(by_domain.items())
+        },
         "by_moment_type": {
             k: {"total": v["total"], "truth_pass_rate": round(v["passed"] / v["total"], 4), "coverage": round(v["cov"] / v["total"], 4)}
             for k, v in sorted(by_type.items())
@@ -462,12 +516,13 @@ def main() -> None:
     parser.add_argument("--dossiers", required=True)
     parser.add_argument("--texts", required=True)
     parser.add_argument("--max-words", type=int, default=125)
+    parser.add_argument("--no-jargon-check", action="store_true")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
 
     dossiers = _read_jsonl(Path(args.dossiers))
     texts = _read_jsonl(Path(args.texts))
-    report = evaluate_texts(dossiers, texts, max_words=args.max_words)
+    report = evaluate_texts(dossiers, texts, max_words=args.max_words, check_jargon=not args.no_jargon_check)
     out_str = json.dumps(report, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(out_str, encoding="utf-8")
