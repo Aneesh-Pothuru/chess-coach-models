@@ -1,0 +1,41 @@
+{
+  "judge_model": "Qwen/Qwen3-14B-FP8",
+  "candidate": "llama-3.2-3b+Llama-3.2-3B-coach-dossier-v4",
+  "baseline": "code-template",
+  "moments": 350,
+  "decided": 700,
+  "candidate_wins": 685,
+  "baseline_wins": 15,
+  "ties": 0,
+  "win_rate": 0.9786,
+  "ci95": [
+    0.9666,
+    0.9894
+  ],
+  "by_domain": {
+    "chessable_study": {
+      "decided": 300,
+      "win_rate": 0.98,
+      "ci95": [
+        0.9613,
+        0.9966
+      ]
+    },
+    "lichess_open": {
+      "decided": 400,
+      "win_rate": 0.9775,
+      "ci95": [
+        0.9625,
+        0.99
+      ]
+    }
+  },
+  "controls": {
+    "same_text_tie_rate": 1.0,
+    "same_text_passed": true,
+    "decoy_win_rate_vs_baseline": 0.0,
+    "decoy_passed": true,
+    "same_n": 70,
+    "decoy_n": 140
+  }
+}

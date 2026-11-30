@@ -1,0 +1,187 @@
+{
+  "total_seconds": 281.9,
+  "engine": {
+    "stockfish_nodes": 150000,
+    "multipv": 4,
+    "maia_model": "maia3-23m",
+    "theme_model": "transformer-medium-hand-solution-quadruple"
+  },
+  "v6_preparation": {
+    "source_schema_version": "6.0",
+    "source_artifact_manifest_sha256": "34fe64b5bbeaab60209f0cede05f91f7ba6780ec0b0bf40683d6dbac710210f7",
+    "source_validation_passed": true,
+    "source_total_positions": 9951,
+    "source_total_moves": 8453,
+    "source_total_variations": 421,
+    "excluded_total": 2868,
+    "excluded_book_diagrams": 1021,
+    "excluded_book_questions": 72,
+    "excluded_placeholders": 36,
+    "excluded_trivial_opening": 192,
+    "excluded_duplicates": 1547,
+    "excluded_invalid": 0,
+    "reviewed_split_groups": 209,
+    "heldout_groups": 40,
+    "train_groups": 169,
+    "selected_study_train": 1000,
+    "selected_study_heldout": 150,
+    "split_seed": "coach-dossier-v4-study-split-v1",
+    "cross_split_group_overlap": 0,
+    "cross_split_board_overlap": 0
+  },
+  "splits": {
+    "train": {
+      "count": 3200,
+      "by_domain": {
+        "chessable_study": 1000,
+        "lichess_open": 2200
+      },
+      "by_type": {
+        "study_best_move": 823,
+        "study_mistake": 25,
+        "study_blunder": 42,
+        "study_good_move": 74,
+        "study_inaccuracy": 36,
+        "missed_tactic": 748,
+        "good_find": 264,
+        "endgame_moment": 220,
+        "game_blunder": 572,
+        "practical_choice": 396
+      },
+      "by_phase": {
+        "endgame": 766,
+        "opening": 573,
+        "middlegame": 1861
+      },
+      "by_advice_type": {
+        "general_improvement": 1134,
+        "critical_only_move": 1445,
+        "praise_above_band": 188,
+        "practical_vs_sharp": 275,
+        "next_band_pattern": 158
+      },
+      "opponent_pov_count": 467,
+      "with_practical_alt": 275,
+      "with_opponent_threat": 634,
+      "with_puzzle_themes": 1123
+    },
+    "heldout": {
+      "count": 350,
+      "by_domain": {
+        "chessable_study": 150,
+        "lichess_open": 200
+      },
+      "by_type": {
+        "study_best_move": 129,
+        "study_mistake": 2,
+        "study_good_move": 11,
+        "study_inaccuracy": 3,
+        "study_blunder": 5,
+        "missed_tactic": 68,
+        "good_find": 24,
+        "endgame_moment": 20,
+        "game_blunder": 52,
+        "practical_choice": 36
+      },
+      "by_phase": {
+        "opening": 67,
+        "endgame": 136,
+        "middlegame": 147
+      },
+      "by_advice_type": {
+        "critical_only_move": 166,
+        "general_improvement": 126,
+        "praise_above_band": 21,
+        "practical_vs_sharp": 30,
+        "next_band_pattern": 7
+      },
+      "opponent_pov_count": 53,
+      "with_practical_alt": 30,
+      "with_opponent_threat": 61,
+      "with_puzzle_themes": 112
+    }
+  },
+  "template_heldout_eval": {
+    "total": 350,
+    "passed": 344,
+    "truth_pass_rate": 0.9829,
+    "median_words": 45,
+    "coverage": {
+      "mentions_trigger": 1.0,
+      "mentions_refutation": 0.8029,
+      "mentions_better": 0.8571,
+      "mentions_line": 0.9914,
+      "mentions_band": 0.98,
+      "mentions_habit": 1.0,
+      "good_length": 0.5029,
+      "coverage_score": 0.8763
+    },
+    "misses": {
+      "wrong POV on opponent move": 6
+    },
+    "by_domain": {
+      "chessable_study": {
+        "total": 150,
+        "truth_pass_rate": 0.9667,
+        "coverage": 0.839
+      },
+      "lichess_open": {
+        "total": 200,
+        "truth_pass_rate": 0.995,
+        "coverage": 0.9043
+      }
+    },
+    "by_moment_type": {
+      "endgame_moment": {
+        "total": 20,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.9071
+      },
+      "game_blunder": {
+        "total": 52,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.9121
+      },
+      "good_find": {
+        "total": 24,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.869
+      },
+      "missed_tactic": {
+        "total": 68,
+        "truth_pass_rate": 0.9853,
+        "coverage": 0.9223
+      },
+      "practical_choice": {
+        "total": 36,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.8809
+      },
+      "study_best_move": {
+        "total": 129,
+        "truth_pass_rate": 0.9612,
+        "coverage": 0.835
+      },
+      "study_blunder": {
+        "total": 5,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.9428
+      },
+      "study_good_move": {
+        "total": 11,
+        "truth_pass_rate": 1.0,
+        "coverage": 0.7662
+      },
+      "study_inaccuracy": {
+        "total": 3,
+        "truth_pass_rate": 1.0,
+        "coverage": 1.0
+      },
+      "study_mistake": {
+        "total": 2,
+        "truth_pass_rate": 1.0,
+        "coverage": 1.0
+      }
+    }
+  }
+}

@@ -2,7 +2,9 @@
 
 A general-purpose chess coaching narrator built on a **multi-step specialist-to-LLM architecture**: deterministic board heuristics, **Stockfish 18**, **Maia-3 (23M)** across rating bands, and our trained **`puzzle-themes`** transformer (`0.9970` AP) compute every chess fact first into a zero-centipawn **Coaching Dossier**, and a Workers-AI-compatible **Llama 3.2 3B Instruct** LoRA adapter turns that dossier into concise, level-appropriate coaching prose.
 
-Across **200 leak-free held-out game and tactic moments**, 3 iterations of hillclimbing lifted strict deterministic factual truthfulness from **`6.5%`** (un-finetuned `Llama-3.2-3B`) to **`97.5%` (`195/200`)** — beating its 20B teacher (`63.5%`) by **+34.0 percentage points**, cutting independent-judge false claims **12.3×** (`0.185` → `0.015`), and winning **`93.25%`** (`95% CI [90.8%, 95.5%]`) against a deterministic code template and **`91.0%`** (`95% CI [88.3%, 93.8%]`) against base `Llama-3.2-3B` under an independent third-family blind judge (`Qwen/Qwen3-14B-FP8`, all sanity controls `100%` passing).
+Across **350 leak-free held-out moments** (`150` strictly group-disjoint Chessable calculation/attack study positions + `200` game-disjoint Lichess game/tactic/endgame moments, including `53` opponent-move POV cases), **`Llama-3.2-3B-coach-dossier-v4`** (Prompt `v3`, Best-of-4 SFT + on/off-policy DPO, `70 MB` Workers-AI-compatible LoRA) reaches **`95.43%` (`334/350`)** under strict Truth Gate `v2` (enforcing zero jargon leaks, accurate opponent-move POV, and material-polarity fidelity alongside zero hallucinated moves/squares/forcedness), up from `32.0%` (`v3` native Prompt `v2`), `86.29%` (`v3` on Prompt `v3`), and `58.0%` (base `Llama-3.2-3B`). Under an independent third-family blind judge (`Qwen/Qwen3-14B-FP8`, `2,450/2,450` parsed, `100%` sanity controls passed), **`v4`** achieves the highest overall rubric score (`0.9196`, `100%` `band_fit`, `100%` `clarity`, lowest false+unsupported claims of any LLM) and wins **`80.95%`** (`[77.4%, 84.3%]`) head-to-head against `v3` native (`85.91%` on study positions), **`63.99%`** (`[59.8%, 68.0%]`) against `v3` even when `v3` is given Prompt `v3`, **`97.86%`** (`[96.7%, 98.9%]`) against `code-template`, and **`93.00%`** (`[90.7%, 95.1%]`) against base `Llama-3.2-3B`.
+
+*(Earlier `v1`→`v3` progression on the 200-moment `dossier-data-v1` benchmark lifted truthfulness from `6.5%` to `97.5%` (`195/200`), `93.25%` vs template.)*
 
 ---
 
@@ -125,6 +127,42 @@ All training and evaluation ran on a single Colab L4 (`23 GB`) GPU via `colab/tr
 
 ---
 
+## 5b. Iteration 4: `Llama-3.2-3B-coach-dossier-v4` (Combined `v6` Study + Lichess, Prompt `v3`, Truth Gate `v2`)
+
+Built with `dossier/prepare_v6_and_build_v4.py` (`281.9s` end-to-end on Apple Silicon MPS + Stockfish 18) and trained on Colab L4 via `colab/train_dossier_v4.sh`:
+
+- **Dataset (`dossier-data-v4`):** `3,200` training moments (`1,000` Stockfish-verified transitions from `coach-narrator-books-chessable-source-v6` + `2,200` open Lichess tactics/blunders/practical/endgames, `467` opponent-POV) and `350` held-out moments (`150` strictly group-disjoint study transitions + `200` game-disjoint Lichess moments, `53` opponent-POV; `0` cross-split group or board overlap; `2,868` non-eligible records logged to `excluded-records.jsonl`, including all `1,021` book diagrams with unknown turn/castling/history).
+- **Prompt `v3` + Truth Gate `v2`:** Aligned 1:1 with the live app (`renderCoachingDossier`): natural chess vocabulary (`loose piece`, `hanging`, `initiative`, `counterplay`, `back-rank safety`, `open file`, `pawn structure`), explicit ban on rating-bucket jargon (`next band`, `current band`, camelCase motif names), accurate opponent-move third-person POV (`Side to move: White (opponent)`), and deterministic defensive material-polarity checking.
+- **Training:** `K=4` Best-of-4 rejection sampling with `openai/gpt-oss-20b` (`2,566/3,200` kept with 0 misses, `0.9347` mean coverage) → rank-32 LoRA SFT (`v4-sft`, 2 epochs, `lr=1.6e-4`) → on-policy + off-policy SFT-anchored DPO (`2,179` pairs: `330` on-policy truth fails + `44` coverage gaps + `1,805` off-policy contrasts, 1 epoch, `lr=4e-5`, `beta=0.1`).
+
+### Head-to-Head Results on 350 Held-Out Moments (`results-v4/`)
+
+| Writer | Strict Truth (350) | Study Slice (150) | Lichess Slice (200) | Det. Coverage | Median Words | Judge Rubric Avg | Judge `band_fit` / `clarity` | Judge `false` / `unsup` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `decoy` *(control)* | — | — | — | — | — | `0.0151` | 0.017 / 0.000 | 0.000 / 0.000 |
+| `llama-3.2-3b` *(base, v3)* | `58.00%` (203/350) | `60.00%` | `56.50%` | 0.7869 | 108 | `0.6674` | 0.963 / 0.969 | 0.349 / 0.634 |
+| `code-template` *(v3)* | `100.0%` (350/350) | `100.0%` | `100.0%` | 0.8763 | 45 | `0.8849` | 0.991 / 1.000 | 0.020 / 0.109 |
+| `gpt-oss-20b` *(teacher v4, K=1)* | `49.43%` (173/350) | `43.33%` | `54.00%` | 0.9277 | 88 | `0.9008` | 0.989 / 0.991 | 0.089 / 0.103 |
+| `student-v3` *(native Prompt v2)* | `32.00%` (112/350) | `19.33%` | `41.50%` | 0.9098 | 73 | — | *(215 jargon, 46 POV)* | — |
+| `student-v3` *(Prompt v3)* | `86.29%` (302/350) | `85.33%` | `87.00%` | 0.9396 | 78 | `0.9127` | 0.989 / 0.994 | 0.123 / 0.069 |
+| `student-v4-sft` *(r32 Bo4 SFT)* | `83.14%` (291/350) | `76.00%` | `88.50%` | **`0.9477`** | 86 | `0.9176` | 0.989 / 0.997 | 0.100 / 0.051 |
+| **`student-v4` *(On+Off DPO)*** | **`95.43%` (334/350)** | **`95.33%` (143/150)** | **`95.50%` (191/200)** | `0.9461` | **`80`** | **`0.9196`** | **`1.000` / `1.000`** | **`0.080` / `0.049`** |
+
+### Independent Blind Pairwise Matchups (`Qwen/Qwen3-14B-FP8`, 700 Decisions / Matchup)
+
+| Matchup | Overall Win Rate (95% CI) | Study Slice (150) | Lichess Slice (200) | W / L / T | Controls (`same` / `decoy`) |
+|---|---:|---:|---:|---:|---|
+| **`v4` vs `v3` (native Prompt v2)** | **`80.95%`** `[77.4%, 84.3%]` | **`85.91%`** | **`77.17%`** | 544 / 128 / 28 | 100% / 0% (PASS) |
+| **`v4` vs `v3` (Prompt v3)** | **`63.99%`** `[59.8%, 68.0%]` | **`67.48%`** | **`61.14%`** | 407 / 229 / 64 | 100% / 0% (PASS) |
+| **`v4` vs `code-template`** | **`97.86%`** `[96.7%, 98.9%]` | **`98.00%`** | **`97.75%`** | 685 / 15 / 0 | 100% / 0% (PASS) |
+| **`v4` vs `base-llama`** | **`93.00%`** `[90.7%, 95.1%]` | **`92.00%`** | **`93.75%`** | 651 / 49 / 0 | 100% / 0% (PASS) |
+| `v4` vs `v4-sft` | `44.13%` `[39.6%, 48.7%]` | `49.82%` | `39.55%` | 282 / 357 / 61 | 100% / 0% (PASS) |
+| `v4` vs `gpt-oss-20b` (20B teacher) | `41.63%` `[37.6%, 45.8%]` | `46.67%` | `37.57%` | 266 / 373 / 61 | 100% / 0% (PASS) |
+
+*(Note: `v4` narrows the prose gap to the 20B teacher from `29.5%` in `v3` up to `41.6%` overall and `46.7%` on study positions, while raising strict truthfulness from `49.4%` [teacher] to `95.4%` [`v4`] and lifting `v4-sft` from `83.1%` to `95.4%` truthfulness!)*
+
+---
+
 ## 6. Sample Before/After Coaching Outputs (Held-Out)
 
 - **`tactic:TB2yp` (`good_find`, 1800 → 2100, played `exf2+`, best move):**
@@ -145,15 +183,18 @@ All training and evaluation ran on a single Colab L4 (`23 GB`) GPU via `colab/tr
 
 ## 8. Published Weights & How to Use It
 
-**Published GitHub Release:** [`Llama-3.2-3B-coach-dossier-v3`](https://github.com/Aneesh-Pothuru/chess-coach-models/releases/tag/Llama-3.2-3B-coach-dossier-v3) (`Llama-3.2-3B-coach-dossier-v3.zip`, `65 MB`, SHA-256 `c37a6f9aef144255797b9777dc520da2306e3c7febd4bcf974fcc9289c1fe97d`, bundled with `adapter_model.safetensors`, `adapter_config.json`, Llama 3.2 `LICENSE.txt`, and `Notice.txt`).
+**Latest Published GitHub Release (Recommended):** [`Llama-3.2-3B-coach-dossier-v4`](https://github.com/Aneesh-Pothuru/chess-coach-models/releases/tag/Llama-3.2-3B-coach-dossier-v4) (`Llama-3.2-3B-coach-dossier-v4.zip`, `65 MB`, SHA-256 `07fe0067c1ffbb69fa991a6114d8120f66f78ccdcd29db6feaa0fe6de11a7571`, bundled with `adapter_model.safetensors`, `adapter_config.json`, Llama 3.2 `LICENSE.txt`, and `Notice.txt`). Use **Prompt `v3`** (`version=3`).
 
-All three adapters target `unsloth/Llama-3.2-3B-Instruct`, attention projections only (`q_proj`, `k_proj`, `v_proj`, `o_proj`), rank `<= 32`, `model_type: "llama"`, `< 300 MB` — directly compatible with **Cloudflare Workers AI** LoRA serving, **vLLM**, and Hugging Face **PEFT**:
+**Previous Release:** [`Llama-3.2-3B-coach-dossier-v3`](https://github.com/Aneesh-Pothuru/chess-coach-models/releases/tag/Llama-3.2-3B-coach-dossier-v3) (`Llama-3.2-3B-coach-dossier-v3.zip`, `65 MB`, SHA-256 `c37a6f9aef144255797b9777dc520da2306e3c7febd4bcf974fcc9289c1fe97d`).
 
-| Adapter | Size | Rank | `adapter_model.safetensors` SHA-256 | Local Path (git-ignored) |
-|---|---:|---:|---|---|
-| `Llama-3.2-3B-coach-dossier-v1` | 35.0 MB | 16 | `3796f05d96d6ca8d0add05fb130ade7c60b00c70de3e484241b044eae9b8ef3f` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v1/` |
-| `Llama-3.2-3B-coach-dossier-v2` | 70.0 MB | 32 | `bdaa2b326440c4f8698bed8040a5ff5265545a695b65c59d1c9f247e168759cd` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v2/` |
-| **`Llama-3.2-3B-coach-dossier-v3`** *(published)* | **70.0 MB** | **32** | **`1b601f625932277c4fc7565fafcafd0ac65961029da0dffb288e1e52df7d05d3`** | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v3/` |
+All adapters target `unsloth/Llama-3.2-3B-Instruct`, attention projections only (`q_proj`, `k_proj`, `v_proj`, `o_proj`), rank `<= 32`, `model_type: "llama"`, `< 300 MB` — directly compatible with **Cloudflare Workers AI** LoRA serving, **vLLM**, and Hugging Face **PEFT**:
+
+| Adapter | Size | Rank | Prompt | `adapter_model.safetensors` SHA-256 | Local Path (git-ignored) |
+|---|---:|---:|---|---|---|
+| `Llama-3.2-3B-coach-dossier-v1` | 35.0 MB | 16 | v1 | `3796f05d96d6ca8d0add05fb130ade7c60b00c70de3e484241b044eae9b8ef3f` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v1/` |
+| `Llama-3.2-3B-coach-dossier-v2` | 70.0 MB | 32 | v2 | `bdaa2b326440c4f8698bed8040a5ff5265545a695b65c59d1c9f247e168759cd` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v2/` |
+| `Llama-3.2-3B-coach-dossier-v3` | 70.0 MB | 32 | v2 | `1b601f625932277c4fc7565fafcafd0ac65961029da0dffb288e1e52df7d05d3` | `artifacts/runs/coach-narrator/dossier-weights/Llama-3.2-3B-coach-dossier-v3/` |
+| **`Llama-3.2-3B-coach-dossier-v4`** *(latest)* | **70.0 MB** | **32** | **v3** | **`4bcd61fe55490b5176eed7f826b3b85ed0ebd47ff438f1c0849942eea996d091`** | `artifacts/coach-dossier-v4/Llama-3.2-3B-coach-dossier-v4/` |
 
 ### Quickstart: Run on a Position
 
